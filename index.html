@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Nova Glide: Finger-Tracking Arcade</title>
+  
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+  
+  <!-- Preload fonts from Google Fonts for premium appearance -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Main Game Container -->
+  <div id="game-container">
+    <!-- Game Canvas -->
+    <canvas id="game-canvas"></canvas>
+    
+    <!-- Hidden Webcam Video (used as feed for tracking) -->
+    <video id="webcam-video" autoplay playsinline muted></video>
+
+    <!-- Visual Target Overlay during Calibration -->
+    <div id="calibration-guide" class="hidden">
+      <div class="guide-box">
+        <div class="guide-corner top-left"></div>
+        <div class="guide-corner top-right"></div>
+        <div class="guide-corner bottom-left"></div>
+        <div class="guide-corner bottom-right"></div>
+        <p class="guide-text">Position Hand Here</p>
+      </div>
+    </div>
+
+    <!-- Small Webcam Mini-Preview (Bottom Right) -->
+    <div id="camera-preview-container">
+      <div class="preview-title">WEBCAM FEED</div>
+      <canvas id="preview-canvas"></canvas>
+      <div id="preview-status">WAITING...</div>
+    </div>
+
+    <!-- HUD Overlay during gameplay -->
+    <div id="game-hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-group">
+          <div class="hud-label">SCORE</div>
+          <div id="hud-score" class="hud-value share-tech">000000</div>
+        </div>
+        <div class="hud-group multiplier-group">
+          <div class="hud-label">MULTIPLIER</div>
+          <div id="hud-multiplier" class="hud-value share-tech">1.0x</div>
+        </div>
+        <div class="hud-group">
+          <div class="hud-label">LEVEL</div>
+          <div id="hud-level" class="hud-value share-tech">1</div>
+        </div>
+      </div>
+      
+      <div class="hud-bottom">
+        <div class="hud-group">
+          <div class="hud-label">SHIELD</div>
+          <div class="shield-bar-bg">
+            <div id="hud-shield-fill" class="shield-bar-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+        <div id="hud-powerup-indicator" class="hud-powerup share-tech hidden">POWERUP: ACTIVE</div>
+      </div>
+    </div>
+
+    <!-- Real-time Diagnostics overlay -->
+    <div id="debug-hud">
+      <div class="debug-row"><span>FPS:</span> <span id="debug-fps" class="share-tech">--</span></div>
+      <div class="debug-row"><span>LATENCY:</span> <span id="debug-latency" class="share-tech">-- ms</span></div>
+      <div class="debug-row"><span>CONFIDENCE:</span> <span id="debug-confidence" class="share-tech">--</span></div>
+      <div class="debug-row"><span>QUALITY:</span> <span id="debug-quality" class="share-tech">HIGH</span></div>
+    </div>
+
+    <!-- Interactive Screens Overlay -->
+    <div id="screen-overlay">
+      <!-- 1. Start Screen -->
+      <div id="screen-start" class="screen-card active">
+        <h1 class="game-title">NOVA <span class="accent">GLIDE</span></h1>
+        <p class="game-subtitle">Neon Finger-Tracking Arcade</p>
+        
+        <div class="instructions-box">
+          <h3>HOW TO PLAY:</h3>
+          <ul>
+            <li>Enable camera access when prompted.</li>
+            <li>Use your <strong>Index Fingertip</strong> to glide through the neon field.</li>
+            <li><span class="color-core">Cyan Cores</span> give points and increase multiplier.</li>
+            <li>Avoid colliding with <span class="color-obstacle">Red Laser Barriers</span>.</li>
+            <li>Pinch index and thumb to trigger <span class="color-powerup">EMP shockwaves</span>.</li>
+          </ul>
+        </div>
+
+        <button id="btn-start-init" class="btn btn-primary glow-btn">ALLOW CAMERA & PLAY</button>
+        <div id="browser-warning" class="warning-text hidden">Webcam access is required for finger tracking.</div>
+      </div>
+
+      <!-- 2. Loading / Initializing Tracker Screen -->
+      <div id="screen-loading" class="screen-card hidden">
+        <h2 class="loading-title">INITIALIZING</h2>
+        <div class="loader-spinner"></div>
+        <p id="loading-status">Loading Hand Tracking models...</p>
+      </div>
+
+      <!-- 3. Calibration Screen -->
+      <div id="screen-calibration" class="screen-card hidden">
+        <h2>CALIBRATE HAND</h2>
+        <p class="calibration-desc">Position your hand inside the guide box. Keep your hand steady until calibration finishes.</p>
+        
+        <div class="calibration-progress-container">
+          <div id="calibration-bar" class="calibration-bar-fill" style="width: 0%;"></div>
+        </div>
+        <p id="calibration-instruction">Waiting for hand detection...</p>
+        
+        <button id="btn-skip-calibration" class="btn btn-secondary">SKIP TO GAME</button>
+      </div>
+
+      <!-- 4. Paused Screen -->
+      <div id="screen-paused" class="screen-card hidden">
+        <h2 class="paused-title">PAUSED</h2>
+        <p class="paused-desc">Hand tracking signal lost</p>
+        <div class="pulse-container">
+          <div class="pulse-ring"></div>
+          <p class="pulse-text">Place hand in view to resume</p>
+        </div>
+        
+        <div class="button-row">
+          <button id="btn-resume" class="btn btn-primary">RESUME GAME</button>
+          <button id="btn-recalibrate" class="btn btn-secondary">RECALIBRATE</button>
+        </div>
+      </div>
+
+      <!-- 5. Game Over Screen -->
+      <div id="screen-gameover" class="screen-card hidden">
+        <h1 class="gameover-title">DEACTIVATED</h1>
+        
+        <div class="stats-summary">
+          <div class="stat-item">
+            <span class="stat-label">FINAL SCORE</span>
+            <span id="go-score" class="stat-value share-tech">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">HIGH SCORE</span>
+            <span id="go-highscore" class="stat-value share-tech">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">LEVEL REACHED</span>
+            <span id="go-level" class="stat-value share-tech">1</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">ENERGY CORES</span>
+            <span id="go-cores" class="stat-value share-tech">0</span>
+          </div>
+        </div>
+
+        <button id="btn-restart" class="btn btn-primary glow-btn">GLIDE AGAIN</button>
+      </div>
+
+      <!-- 6. Error Screen -->
+      <div id="screen-error" class="screen-card hidden">
+        <h2 class="error-title">SYSTEM FAULT</h2>
+        <div class="error-icon">⚠️</div>
+        <p id="error-message">Webcam stream could not be initialized. Please check permission settings and reload.</p>
+        <button id="btn-error-retry" class="btn btn-primary">RETRY</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Load modern ESM entry script -->
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
